@@ -61,7 +61,7 @@ public class AsicReaderTest {
         // Verifies digest of content against the signed manifest.
         Assert.assertNull(asicReader.getNextFile());
         asicReader.close();
-        Assert.assertTrue(asicReader.getAsicManifest().getFile().get(0).isVerified());
+        Assert.assertTrue(asicReader.getAsicManifest().getFile().getFirst().isVerified());
     }
 
     @Test
@@ -78,7 +78,7 @@ public class AsicReaderTest {
         // Skipped bytes must be part of the digest for the manifest to verify.
         Assert.assertNull(asicReader.getNextFile());
         asicReader.close();
-        Assert.assertTrue(asicReader.getAsicManifest().getFile().get(0).isVerified());
+        Assert.assertTrue(asicReader.getAsicManifest().getFile().getFirst().isVerified());
     }
 
     private static byte[] largeContent() {

@@ -6,7 +6,7 @@ import org.testng.Assert;
 import org.testng.annotations.Test;
 
 import java.io.*;
-import java.nio.file.Paths;
+import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
@@ -34,8 +34,8 @@ public class CmsEncryptedAsicTest {
         CmsEncryptedAsicWriter writer = new CmsEncryptedAsicWriter(asicWriter, certificate, CMSAlgorithm.AES128_GCM);
         writer.add(getClass().getResourceAsStream("/image.bmp"), "simple.bmp", MimeType.forString("image/bmp"));
         writer.addEncrypted(getClass().getResourceAsStream("/image.bmp"), "encrypted.bmp", MimeType.forString("image/bmp"));
-        writer.addEncrypted(Paths.get(getClass().getResource("/image.bmp").toURI()), "encrypted2.bmp", MimeType.forString("image/bmp"));
-        writer.addEncrypted(Paths.get(getClass().getResource("/image.bmp").toURI()).toFile(), "encrypted3.xml");
+        writer.addEncrypted(Path.of(getClass().getResource("/image.bmp").toURI()), "encrypted2.bmp", MimeType.forString("image/bmp"));
+        writer.addEncrypted(Path.of(getClass().getResource("/image.bmp").toURI()).toFile(), "encrypted3.xml");
         writer.setRootEntryName("encrypted.bmp");
         writer.sign(new SignatureHelper(getClass().getResourceAsStream("/keystore.jks"), "changeit", "selfsigned", "changeit"));
         // ByteArrayOutputStream now contains a signed ASiC archive containing one encrypted file

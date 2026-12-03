@@ -8,7 +8,7 @@ import org.slf4j.LoggerFactory;
 import java.io.*;
 import java.net.URLConnection;
 import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.nio.file.Path;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 
@@ -129,7 +129,7 @@ public class AsicUtils {
 
     public static MimeType detectMime(String filename) throws IOException {
         // Use Files to find content type
-        String mimeType = Files.probeContentType(Paths.get(filename));
+        String mimeType = Files.probeContentType(Path.of(filename));
 
         // Use URLConnection to find content type
         if (mimeType == null) {

@@ -173,8 +173,8 @@ abstract class AbstractAsicReader implements Closeable {
         if (!signingContent.containsKey(sigReference))
             signingContent.put(sigReference, o);
         else {
-            byte[] data = o instanceof String ? ((String) o).getBytes() : ((String) signingContent.get(sigReference)).getBytes();
-            byte[] sign = o instanceof ByteArrayOutputStream ? ((ByteArrayOutputStream) o).toByteArray() : ((ByteArrayOutputStream) signingContent.get(sigReference)).toByteArray();
+            byte[] data = o instanceof String s ? s.getBytes() : ((String) signingContent.get(sigReference)).getBytes();
+            byte[] sign = o instanceof ByteArrayOutputStream baos ? baos.toByteArray() : ((ByteArrayOutputStream) signingContent.get(sigReference)).toByteArray();
 
             Certificate certificate = SignatureVerifier.validate(data, sign);
             certificate.setCert(currentZipEntry.getName());

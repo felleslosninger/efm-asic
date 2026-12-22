@@ -45,6 +45,29 @@ public class ManifestVerifierTest {
     }
 
     @Test
+    public void fileInContainerTwiceIsRejected() {
+        ManifestVerifier manifestVerifier = new ManifestVerifier(MessageDigestAlgorithm.SHA256);
+        manifestVerifier.update("file", new byte[]{'c', 'a', 'f', 'e'}, null);
+        expectThrows(IllegalStateException.class, () -> manifestVerifier.update("file", new byte[]{'c', 'a', 'f', 'e'}, null));
+    }
+
+    @Test
+    public void fileOnlyDeclaredIsNotVerified() {
+        ManifestVerifier manifestVerifier = new ManifestVerifier(MessageDigestAlgorithm.SHA256);
+        manifestVerifier.update("file", null, new byte[]{'c', 'a', 'f', 'e'}, null, "signature 1");
+        manifestVerifier.update("file", null, new byte[]{'c', 'a', 'f', 'e'}, null, "signature 2");
+        expectThrows(IllegalStateException.class, manifestVerifier::verifyAllVerified);
+    }
+
+    @Test
+    public void fileDeclaredBeforeFoundInContainerIsVerified() {
+        ManifestVerifier manifestVerifier = new ManifestVerifier(MessageDigestAlgorithm.SHA256);
+        manifestVerifier.update("file", null, new byte[]{'c', 'a', 'f', 'e'}, null, "signature");
+        manifestVerifier.update("file", new byte[]{'c', 'a', 'f', 'e'}, null);
+        manifestVerifier.verifyAllVerified();
+    }
+
+    @Test
     public void testInvalidDigest() {
         ManifestVerifier manifestVerifier = new ManifestVerifier(MessageDigestAlgorithm.SHA256);
         manifestVerifier.update("file", new byte[]{'c', 'a', 'f', 'e'}, null);

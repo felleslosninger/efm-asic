@@ -20,6 +20,8 @@ class AsicInputStream extends ZipInputStream {
      */
     static final int MAX_MIMETYPE_SIZE = 1024;
 
+    private boolean mimetypeFound = false;
+
     public AsicInputStream(InputStream in) {
         super(in);
     }
@@ -28,7 +30,11 @@ class AsicInputStream extends ZipInputStream {
     public ZipEntry getNextEntry() throws IOException {
         ZipEntry zipEntry = super.getNextEntry();
 
-        if (zipEntry != null && zipEntry.getName().equals("mimetype")) {
+        while (zipEntry != null && zipEntry.getName().equals("mimetype")) {
+            if (mimetypeFound)
+                throw new IllegalStateException("Duplicate entry in container: mimetype");
+            mimetypeFound = true;
+
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             ByteStreams.copy(ByteStreams.limit(this, MAX_MIMETYPE_SIZE + 1L), baos);
 

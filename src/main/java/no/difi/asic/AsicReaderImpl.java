@@ -17,6 +17,11 @@ class AsicReaderImpl extends AbstractAsicReader implements AsicReader {
         super(messageDigestAlgorithm, inputStream, maxMetadataSize);
     }
 
+    AsicReaderImpl(MessageDigestAlgorithm messageDigestAlgorithm, InputStream inputStream, long maxMetadataSize,
+                   SignerCertificateValidator signerCertificateValidator) throws IOException {
+        super(messageDigestAlgorithm, inputStream, maxMetadataSize, signerCertificateValidator);
+    }
+
     /**
      * {@inheritDoc}
      */

@@ -3,6 +3,20 @@
 
 # Java 21 releases
 
+# Unreleased
+
+* The XML signature in XAdES containers (`META-INF/signatures*.xml`) is now verified when reading with `AsicReader` or `AsicVerifier`. Before, only the file digests were read, so a container with a forged or missing signature was accepted (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644))
+  * Each signature must verify with a certificate in its own `KeyInfo`, and same-document references (e.g. `SignedProperties`) must verify
+  * Algorithms are restricted as in the JDK's secure validation mode (no SHA-1 or MD5), but without its limit of 30 files
+  * Documents with a `DOCTYPE` or duplicate IDs are rejected
+  * Signatures using the non-standard digest URIs `http://www.w3.org/2000/09/xmldsig#sha256` etc. are no longer accepted
+  * The signer certificate is now listed in `getAsicManifest().getCertificate()` and as `certRef` of the signed files, as for CAdES
+* New `SignerCertificateValidator`, set with `AsicReaderFactory.setSignerCertificateValidator()` / `AsicVerifierFactory.setSignerCertificateValidator()`, to check that a signer (XAdES or CAdES) is the expected sender. Default accepts any signer (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644))
+* CAdES: every signer in a signature must now verify, not only one of them
+* A container must now have at least one verified signature, also when it holds no files
+* A container with two entries of the same name (including `mimetype`) is now rejected. Before, a file added twice with the same content counted as signed without any signature (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644))
+* XAdES: file references are now URL-decoded, so containers written by this library with file names containing space, `/`, `+`, `%` or non-ASCII characters can be read. A literal `+` in a reference from another implementation is read as space
+
 # 1.0.4
 
 * The ZipBomb limit for each META-INF entry (default 1 GiB) can now be configured with `AsicReaderFactory.setMaxMetadataSize()` / `AsicVerifierFactory.setMaxMetadataSize()` or the system property `no.difi.asic.maxMetadataSize` (see [#56](https://github.com/felleslosninger/efm-asic/issues/56))

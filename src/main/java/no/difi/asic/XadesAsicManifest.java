@@ -1,16 +1,7 @@
 package no.difi.asic;
 
-import jakarta.xml.bind.JAXBContext;
-import jakarta.xml.bind.JAXBException;
-import jakarta.xml.bind.Unmarshaller;
-import no.difi.commons.asic.jaxb.cades.XAdESSignaturesType;
 import no.difi.commons.asic.jaxb.xades.DataObjectFormatType;
-import no.difi.commons.asic.jaxb.xades.QualifyingPropertiesType;
 import no.difi.commons.asic.jaxb.xades.SignedDataObjectPropertiesType;
-import no.difi.commons.asic.jaxb.xmldsig.ReferenceType;
-import no.difi.commons.asic.jaxb.xmldsig.SignatureType;
-import no.difi.commons.asic.jaxb.xmldsig.SignedInfoType;
-import no.difi.commons.asic.jaxb.xmldsig.X509DataType;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -26,8 +17,6 @@ import javax.xml.crypto.dsig.keyinfo.KeyInfoFactory;
 import javax.xml.crypto.dsig.keyinfo.X509Data;
 import javax.xml.crypto.dsig.spec.C14NMethodParameterSpec;
 import javax.xml.crypto.dsig.spec.TransformParameterSpec;
-import javax.xml.transform.stream.StreamSource;
-import java.io.ByteArrayInputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -48,16 +37,7 @@ class XadesAsicManifest extends AbstractAsicManifest {
     private static final String ASIC_NAMESPACE = "http://uri.etsi.org/02918/v1.2.1#";
     private static final String SIGNED_PROPERTIES_TYPE = "http://uri.etsi.org/01903#SignedProperties";
 
-    private static final JAXBContext jaxbContext; // Thread safe
     private static final CreateXadesArtifacts createXAdESArtifacts = new CreateXadesArtifacts();
-
-    static {
-        try {
-            jaxbContext = JAXBContext.newInstance(XAdESSignaturesType.class, X509DataType.class, QualifyingPropertiesType.class);
-        } catch (JAXBException e) {
-            throw new IllegalStateException(String.format("Unable to create JAXBContext: %s ", e.getMessage()), e);
-        }
-    }
 
     private final XMLSignatureFactory xmlSignatureFactory;
     private final SignatureMethod signatureMethod;
@@ -196,29 +176,15 @@ class XadesAsicManifest extends AbstractAsicManifest {
         return keyInfoFactory.newKeyInfo(singletonList(x509Data));
     }
 
-    public static void extractAndVerify(String xml, ManifestVerifier manifestVerifier) {
-        // Updating namespace
-        xml = xml.replace("http://uri.etsi.org/02918/v1.1.1#", ASIC_NAMESPACE)
-                .replace("http://uri.etsi.org/2918/v1.2.1#", ASIC_NAMESPACE)
-                .replaceAll("http://www.w3.org/2000/09/xmldsig#sha", "http://www.w3.org/2001/04/xmlenc#sha");
-
-        XAdESSignaturesType manifest;
-
-        try {
-            Unmarshaller unmarshaller = jaxbContext.createUnmarshaller();
-            manifest = unmarshaller.unmarshal(new StreamSource(new ByteArrayInputStream(xml.getBytes())), XAdESSignaturesType.class).getValue();
-        } catch (Exception e) {
-            throw new IllegalStateException("Unable to read content as XML", e);
-        }
-
-        for (SignatureType signature : manifest.getSignature()) {
-            SignedInfoType signedInfoType = signature.getSignedInfo();
-
-            for (ReferenceType reference : signedInfoType.getReference()) {
-                if (!reference.getURI().startsWith("#"))
-                    manifestVerifier.update(reference.getURI(), null, reference.getDigestValue(), reference.getDigestMethod().getAlgorithm(), null);
-            }
-        }
+    /**
+     * Verifies the signatures in a XAdES signatures file and hands the signed files to the manifest verifier.
+     *
+     * @throws IllegalStateException if a signature is missing, invalid or its signer certificate is not accepted
+     * @see XadesSignatureVerifier
+     */
+    public static void extractAndVerify(byte[] xml, String entryName, ManifestVerifier manifestVerifier,
+                                        SignerCertificateValidator signerCertificateValidator) {
+        XadesSignatureVerifier.verify(xml, entryName, manifestVerifier, signerCertificateValidator);
     }
 
 }

@@ -172,8 +172,31 @@ asicReader.close();
 
 ## Security
 
-This library validate signatures, but does not validate the certificate. It's up to the implementer using the library
-to choose if and how to validate certificates. Certificate(s) used for validation is exposed by the library.
+This library verifies all signatures (CAdES `META-INF/*.p7s` and XAdES `META-INF/signatures*.xml`) when a container is
+read with `AsicReader` or `AsicVerifier`. Reading fails with `IllegalStateException` if a signature is invalid, or if a
+file in the container is not covered by a valid signature. Note that `AsicReader` only reports this when
+`getNextFile()` returns the end of the container, so read all entries before trusting any of them.
+
+A valid signature only proves that the content has not been changed since it was signed, not who signed it. To check
+that the signer is the expected sender, set a `SignerCertificateValidator`. It is called with the certificate of each
+signer, after the signature has been verified with that certificate:
+
+```java
+AsicReaderFactory.newFactory()
+        .setSignerCertificateValidator(certificate -> {
+            // E.g. validate the chain against trusted CAs and check the organization number of the sender.
+            // Throw CertificateException to reject the container.
+        });
+
+// Or accept only known certificates:
+AsicVerifierFactory.newFactory()
+        .setSignerCertificateValidator(SignerCertificateValidator.acceptOnly(expectedCertificate));
+```
+
+Without a validator, any certificate is accepted. The certificates of the signers are exposed in `getAsicManifest()`.
+
+`META-INF/manifest.xml` (the OpenDocument manifest, `getOasisManifest()`) is not covered by any signature, so do not
+trust the MIME types in it.
 
 
 ## Creating an ASiC-E container manually

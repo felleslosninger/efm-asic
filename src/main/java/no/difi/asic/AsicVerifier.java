@@ -13,7 +13,12 @@ public class AsicVerifier extends AbstractAsicReader {
     }
 
     AsicVerifier(MessageDigestAlgorithm messageDigestAlgorithm, InputStream inputStream, long maxMetadataSize) throws IOException {
-        super(messageDigestAlgorithm, inputStream, maxMetadataSize);
+        this(messageDigestAlgorithm, inputStream, maxMetadataSize, SignerCertificateValidator.ACCEPT_ALL);
+    }
+
+    AsicVerifier(MessageDigestAlgorithm messageDigestAlgorithm, InputStream inputStream, long maxMetadataSize,
+                 SignerCertificateValidator signerCertificateValidator) throws IOException {
+        super(messageDigestAlgorithm, inputStream, maxMetadataSize, signerCertificateValidator);
 
         while (getNextFile() != null)
             writeFile(ByteStreams.nullOutputStream());

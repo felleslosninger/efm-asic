@@ -15,7 +15,10 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 
 /**
@@ -44,17 +47,33 @@ abstract class AbstractAsicReader implements Closeable {
     private Map<String, Object> signingContent = new HashMap<>();
 
     /**
+     * Names of all entries read so far.
+     */
+    private final Set<String> entryNames = new HashSet<>();
+
+    /**
      * Max allowed decompressed size (in bytes) of each file in META-INF/ (zip bomb protection).
      */
     private final long maxMetadataSize;
+
+    /**
+     * Decides whether the certificate of each signer is accepted.
+     */
+    private final SignerCertificateValidator signerCertificateValidator;
 
     AbstractAsicReader(MessageDigestAlgorithm messageDigestAlgorithm, InputStream inputStream) throws IOException {
         this(messageDigestAlgorithm, inputStream, MaxSizeProtectedOutputStream.getDefaultMaxSize());
     }
 
     AbstractAsicReader(MessageDigestAlgorithm messageDigestAlgorithm, InputStream inputStream, long maxMetadataSize) throws IOException {
+        this(messageDigestAlgorithm, inputStream, maxMetadataSize, SignerCertificateValidator.ACCEPT_ALL);
+    }
+
+    AbstractAsicReader(MessageDigestAlgorithm messageDigestAlgorithm, InputStream inputStream, long maxMetadataSize,
+                       SignerCertificateValidator signerCertificateValidator) throws IOException {
         MaxSizeProtectedOutputStream.validateMaxSize(maxMetadataSize);
         this.maxMetadataSize = maxMetadataSize;
+        this.signerCertificateValidator = Objects.requireNonNull(signerCertificateValidator, "signerCertificateValidator");
         this.manifestVerifier = new ManifestVerifier(messageDigestAlgorithm);
 
         try {
@@ -82,6 +101,10 @@ abstract class AbstractAsicReader implements Closeable {
 
         while ((currentZipEntry = zipInputStream.getNextEntry()) != null) {
             logger.info("Found file: {}", currentZipEntry.getName());
+
+            // A ZIP file may hold several entries with the same name, where readers may pick different ones.
+            if (!entryNames.add(currentZipEntry.getName()))
+                throw new IllegalStateException(String.format("Duplicate entry in container: %s", currentZipEntry.getName()));
 
             // Files used for validation are not exposed
             if (currentZipEntry.getName().startsWith("META-INF/"))
@@ -156,8 +179,8 @@ abstract class AbstractAsicReader implements Closeable {
             String sigReference = CadesAsicManifest.extractAndVerify(contentsOfStream.toString(), manifestVerifier);
             handleCadesSigning(sigReference, contentsOfStream.toString());
         } else if (AsicUtils.PATTERN_XADES_SIGNATURES.matcher(currentZipEntry.getName()).matches()) {
-            // Handling manifest in ASiC XAdES.
-            XadesAsicManifest.extractAndVerify(contentsOfStream.toString(), manifestVerifier);
+            // Handling signatures in ASiC XAdES, verified before the signed files are recorded.
+            XadesAsicManifest.extractAndVerify(contentsOfStream.toByteArray(), currentZipEntry.getName(), manifestVerifier, signerCertificateValidator);
         } else if (AsicUtils.PATTERN_CADES_SIGNATURE.matcher(currentZipEntry.getName()).matches()) {
             // Handling signature in ASiC CAdES.
             handleCadesSigning(currentZipEntry.getName(), contentsOfStream);
@@ -176,7 +199,7 @@ abstract class AbstractAsicReader implements Closeable {
             byte[] data = o instanceof String s ? s.getBytes() : ((String) signingContent.get(sigReference)).getBytes();
             byte[] sign = o instanceof ByteArrayOutputStream baos ? baos.toByteArray() : ((ByteArrayOutputStream) signingContent.get(sigReference)).toByteArray();
 
-            Certificate certificate = SignatureVerifier.validate(data, sign);
+            Certificate certificate = SignatureVerifier.validate(data, sign, signerCertificateValidator);
             certificate.setCert(currentZipEntry.getName());
             manifestVerifier.addCertificate(certificate);
 

@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Objects;
 
 /**
  * Creates AsicReader instances.
@@ -34,8 +35,26 @@ public class AsicReaderFactory {
      */
     private volatile Long maxMetadataSize;
 
+    private volatile SignerCertificateValidator signerCertificateValidator = SignerCertificateValidator.ACCEPT_ALL;
+
     private AsicReaderFactory(MessageDigestAlgorithm messageDigestAlgorithm) {
         this.messageDigestAlgorithm = messageDigestAlgorithm;
+    }
+
+    /**
+     * Sets the validator deciding whether the certificate of a signer is accepted, e.g. that it belongs to the
+     * expected sender. Reading a container fails with {@link IllegalStateException} if a signer certificate is
+     * rejected.
+     * <p>
+     * Signatures are always verified. If no validator is set, any certificate that verifies the signature is
+     * accepted, which does not tell who signed the container.
+     *
+     * @param signerCertificateValidator validator of signer certificates
+     * @return this factory
+     */
+    public AsicReaderFactory setSignerCertificateValidator(SignerCertificateValidator signerCertificateValidator) {
+        this.signerCertificateValidator = Objects.requireNonNull(signerCertificateValidator, "signerCertificateValidator");
+        return this;
     }
 
     /**
@@ -73,7 +92,7 @@ public class AsicReaderFactory {
      */
     AsicReader openClosingOnFailure(InputStream inputStream, long maxMetadataSize) throws IOException {
         try {
-            return new AsicReaderImpl(messageDigestAlgorithm, inputStream, maxMetadataSize);
+            return new AsicReaderImpl(messageDigestAlgorithm, inputStream, maxMetadataSize, signerCertificateValidator);
         } catch (IOException | RuntimeException e) {
             closeQuietly(inputStream, e);
             throw e;
@@ -81,7 +100,7 @@ public class AsicReaderFactory {
     }
 
     public AsicReader open(InputStream inputStream) throws IOException {
-        return new AsicReaderImpl(messageDigestAlgorithm, inputStream, resolveMaxMetadataSize());
+        return new AsicReaderImpl(messageDigestAlgorithm, inputStream, resolveMaxMetadataSize(), signerCertificateValidator);
     }
 
     private long resolveMaxMetadataSize() {

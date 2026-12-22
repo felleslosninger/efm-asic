@@ -159,6 +159,9 @@ final class XadesSignatureVerifier {
             if (candidates.isEmpty())
                 throw new IllegalStateException(String.format("No signer certificate found in KeyInfo of signature in %s", entryName));
 
+            // KeyInfo may hold several certificates for the same key, e.g. renewed or cross-signed ones, so the
+            // first certificate that both verifies the signature and is accepted by the validator is the signer.
+            CertificateException rejection = null;
             for (X509Certificate candidate : candidates) {
                 if (!isAllowedKey(candidate.getPublicKey()))
                     continue;
@@ -181,11 +184,15 @@ final class XadesSignatureVerifier {
                 try {
                     signerCertificateValidator.validate(candidate);
                 } catch (CertificateException e) {
-                    throw new IllegalStateException(String.format("Signer certificate of signature in %s is not accepted: %s", entryName, e.getMessage()), e);
+                    rejection = e;
+                    continue;
                 }
 
                 return new VerifiedSignature(candidate, fileReferences);
             }
+
+            if (rejection != null)
+                throw new IllegalStateException(String.format("Signer certificate of signature in %s is not accepted: %s", entryName, rejection.getMessage()), rejection);
 
             throw new IllegalStateException(String.format("Signature in %s is not valid", entryName));
         } catch (MarshalException | XMLSignatureException e) {

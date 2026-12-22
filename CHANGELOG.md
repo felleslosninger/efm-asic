@@ -13,7 +13,8 @@
   * The signer certificate is now listed in `getAsicManifest().getCertificate()` and as `certRef` of the signed files, as for CAdES
 * New `SignerCertificateValidator`, set with `AsicReaderFactory.setSignerCertificateValidator()` / `AsicVerifierFactory.setSignerCertificateValidator()`, to check that a signer (XAdES or CAdES) is the expected sender. Default accepts any signer (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644))
 * CAdES: every signer in a signature must now verify, not only one of them
-* A container with two entries of the same name is now rejected. Before, a file added twice with the same content counted as signed without any signature (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644))
+* A container must now have at least one verified signature, also when it holds no files
+* A container with two entries of the same name (including `mimetype`) is now rejected. Before, a file added twice with the same content counted as signed without any signature (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644))
 * XAdES: file references are now URL-decoded, so containers written by this library with file names containing space, `/`, `+`, `%` or non-ASCII characters can be read. A literal `+` in a reference from another implementation is read as space
 
 # 1.0.4

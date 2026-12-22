@@ -230,6 +230,54 @@ public class XadesSignatureVerificationTest {
     }
 
     @Test
+    public void containerWithoutFilesOrSignatureIsRejected() throws IOException {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("mimetype", entry(container(sender), "mimetype"));
+        assertRejected(zip(entries), SignerCertificateValidator.ACCEPT_ALL, "No verified signature in container");
+        assertReaderRejected(zip(entries), SignerCertificateValidator.ACCEPT_ALL, "No verified signature in container");
+    }
+
+    @Test
+    public void signedContainerWithoutFilesIsAccepted() throws IOException {
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        AsicWriterFactory.newFactory(SignatureMethod.XAdES).newContainer(outputStream).sign(sender);
+        AsicVerifier verifier = verify(outputStream.toByteArray(), SignerCertificateValidator.acceptOnly(senderCertificate));
+        Assert.assertEquals(verifier.getAsicManifest().getCertificate().size(), 1);
+    }
+
+    @Test
+    public void duplicateMimetypeIsRejected() throws IOException {
+        byte[] container = addDuplicateEntry(container(sender), "mimetype", entry(container(sender), "mimetype"));
+        assertRejected(container, SignerCertificateValidator.ACCEPT_ALL, "Duplicate entry in container: mimetype");
+    }
+
+    @Test
+    public void acceptedCertificateAfterRejectedCertificateForSameKeyIsUsed() throws Exception {
+        // KeyInfo holds two certificates for the same key, e.g. an old and a renewed one.
+        java.security.KeyPairGenerator keyPairGenerator = java.security.KeyPairGenerator.getInstance("RSA");
+        keyPairGenerator.initialize(2048);
+        java.security.KeyPair keyPair = keyPairGenerator.generateKeyPair();
+        X509Certificate old = TestUtil.selfSignedCertificate("CN=old", keyPair);
+        X509Certificate renewed = TestUtil.selfSignedCertificate("CN=renewed", keyPair);
+
+        java.security.KeyStore keyStore = java.security.KeyStore.getInstance("PKCS12");
+        keyStore.load(null, null);
+        keyStore.setKeyEntry("key", keyPair.getPrivate(), "changeit".toCharArray(), new java.security.cert.Certificate[]{old});
+        byte[] container = container(new SignatureHelper(keyStore, "key", "changeit") {
+            {
+                // KeyInfo is written from the chain, which a key store would not accept with unrelated certificates.
+                certificateChain = new java.security.cert.Certificate[]{old, renewed};
+            }
+        });
+
+        AsicVerifier verifier = verify(container, SignerCertificateValidator.acceptOnly(renewed));
+        Assert.assertEquals(verifier.getAsicManifest().getCertificate().getFirst().getCertificate(), encoded(renewed));
+
+        X509Certificate other = attacker.getX509Certificate();
+        assertRejected(container, SignerCertificateValidator.acceptOnly(other), "is not accepted");
+    }
+
+    @Test
     public void wrongRootElementIsRejected() throws IOException {
         byte[] container = replaceSignatures(container(sender), xml -> xml.replace("XAdESSignatures", "Other"));
         assertRejected(container, SignerCertificateValidator.ACCEPT_ALL, "Unexpected root element");

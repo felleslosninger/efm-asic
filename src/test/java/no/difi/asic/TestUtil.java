@@ -70,16 +70,19 @@ public class TestUtil {
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
         keyPairGenerator.initialize(2048);
         KeyPair keyPair = keyPairGenerator.generateKeyPair();
-
-        X500Name name = new X500Name(subject);
-        Date now = new Date();
-        X509Certificate certificate = new JcaX509CertificateConverter().getCertificate(
-                new JcaX509v3CertificateBuilder(name, BigInteger.ONE, new Date(now.getTime() - 60_000), new Date(now.getTime() + 86_400_000L), name, keyPair.getPublic())
-                        .build(new JcaContentSignerBuilder("SHA256withRSA").build(keyPair.getPrivate())));
+        X509Certificate certificate = selfSignedCertificate(subject, keyPair);
 
         KeyStore keyStore = KeyStore.getInstance("PKCS12");
         keyStore.load(null, null);
         keyStore.setKeyEntry("key", keyPair.getPrivate(), "changeit".toCharArray(), new Certificate[]{certificate});
         return new SignatureHelper(keyStore, "key", "changeit");
+    }
+
+    public static X509Certificate selfSignedCertificate(String subject, KeyPair keyPair) throws Exception {
+        X500Name name = new X500Name(subject);
+        Date now = new Date();
+        return new JcaX509CertificateConverter().getCertificate(
+                new JcaX509v3CertificateBuilder(name, BigInteger.valueOf(now.getTime()), new Date(now.getTime() - 60_000), new Date(now.getTime() + 86_400_000L), name, keyPair.getPublic())
+                        .build(new JcaContentSignerBuilder("SHA256withRSA").build(keyPair.getPrivate())));
     }
 }

@@ -120,6 +120,10 @@ abstract class AbstractAsicReader implements Closeable {
         // All files must be signed by minimum one manifest/signature.
         manifestVerifier.verifyAllVerified();
 
+        // The container must be signed, also when it holds no files.
+        if (manifestVerifier.getAsicManifest().getCertificate().isEmpty())
+            throw new IllegalStateException("No verified signature in container.");
+
         // All CAdES signatures and manifest must be verified.
         if (signingContent.size() > 0)
             throw new IllegalStateException(String.format("Signature not verified: %s", signingContent.keySet().iterator().next()));

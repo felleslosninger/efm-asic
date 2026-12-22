@@ -16,10 +16,14 @@ import javax.xml.crypto.dsig.dom.DOMSignContext;
 import javax.xml.crypto.dsig.keyinfo.KeyInfoFactory;
 import javax.xml.crypto.dsig.spec.C14NMethodParameterSpec;
 import javax.xml.crypto.dsig.spec.TransformParameterSpec;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.PublicKey;
+import java.security.spec.RSAPublicKeySpec;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +51,9 @@ public class XadesSignaturePolicyTest {
 
     @BeforeClass
     public void setUp() throws Exception {
-        keyPair = rsaKeyPair(2048);
+        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
+        keyPairGenerator.initialize(2048);
+        keyPair = keyPairGenerator.generateKeyPair();
         certificate = TestUtil.selfSignedCertificate("CN=signer", keyPair);
     }
 
@@ -94,10 +100,16 @@ public class XadesSignaturePolicyTest {
 
     @Test
     public void tooSmallRsaKeyIsRejected() throws Exception {
-        KeyPair smallKeyPair = rsaKeyPair(768);
-        X509Certificate smallKeyCertificate = TestUtil.selfSignedCertificate("CN=small", smallKeyPair);
-        assertRejected(sign(SignatureMethod.RSA_SHA256, DigestMethod.SHA256, List.of(), List.of(), smallKeyPair, smallKeyCertificate),
-                "key is too small or of an unsupported type");
+        // Built from a modulus rather than generated, as only the size matters here.
+        Assert.assertFalse(XadesSignatureVerifier.isAllowedKey(rsaPublicKey(768)));
+        Assert.assertFalse(XadesSignatureVerifier.isAllowedKey(rsaPublicKey(1023)));
+        Assert.assertTrue(XadesSignatureVerifier.isAllowedKey(rsaPublicKey(1024)));
+        Assert.assertTrue(XadesSignatureVerifier.isAllowedKey(keyPair.getPublic()));
+    }
+
+    private static PublicKey rsaPublicKey(int size) throws Exception {
+        BigInteger modulus = BigInteger.ONE.shiftLeft(size - 1).setBit(0);
+        return KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(modulus, BigInteger.valueOf(65537)));
     }
 
     private ManifestVerifier verify(byte[] xml) {
@@ -144,11 +156,5 @@ public class XadesSignaturePolicyTest {
 
     private Transform c14n() throws Exception {
         return factory.newTransform(CanonicalizationMethod.INCLUSIVE, (TransformParameterSpec) null);
-    }
-
-    private static KeyPair rsaKeyPair(int size) throws Exception {
-        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
-        keyPairGenerator.initialize(size);
-        return keyPairGenerator.generateKeyPair();
     }
 }

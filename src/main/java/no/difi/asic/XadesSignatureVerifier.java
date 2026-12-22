@@ -265,7 +265,7 @@ final class XadesSignatureVerifier {
             throw new IllegalStateException(String.format("Unsupported %s in %s: %s", what, entryName, algorithm));
     }
 
-    private static boolean isAllowedKey(PublicKey publicKey) {
+    static boolean isAllowedKey(PublicKey publicKey) {
         if (publicKey instanceof RSAPublicKey rsa)
             return rsa.getModulus().bitLength() >= MIN_RSA_KEY_SIZE;
         if (publicKey instanceof ECPublicKey ec)

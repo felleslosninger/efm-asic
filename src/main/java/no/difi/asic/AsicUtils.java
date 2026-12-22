@@ -127,6 +127,16 @@ public class AsicUtils {
         }
     }
 
+    /**
+     * The first message in the chain of causes, e.g. of the exception linked to a JAXBException without message.
+     */
+    static String messageOf(Throwable throwable) {
+        for (Throwable t = throwable; t != null; t = t.getCause())
+            if (t.getMessage() != null)
+                return t.getMessage();
+        return throwable.toString();
+    }
+
     public static MimeType detectMime(String filename) throws IOException {
         // Use Files to find content type
         String mimeType = Files.probeContentType(Path.of(filename));

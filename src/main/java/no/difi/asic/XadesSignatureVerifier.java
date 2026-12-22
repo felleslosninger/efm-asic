@@ -7,9 +7,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-import org.xml.sax.SAXException;
 
-import javax.xml.XMLConstants;
 import javax.xml.crypto.MarshalException;
 import javax.xml.crypto.AlgorithmMethod;
 import javax.xml.crypto.KeySelector;
@@ -27,11 +25,7 @@ import javax.xml.crypto.dsig.XMLSignatureFactory;
 import javax.xml.crypto.dsig.dom.DOMValidateContext;
 import javax.xml.crypto.dsig.keyinfo.KeyInfo;
 import javax.xml.crypto.dsig.keyinfo.X509Data;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -121,7 +115,7 @@ final class XadesSignatureVerifier {
      */
     static void verify(byte[] xml, String entryName, ManifestVerifier manifestVerifier,
                        SignerCertificateValidator signerCertificateValidator) {
-        Document document = parse(xml, entryName);
+        Document document = DomUtils.parseUntrusted(new ByteArrayInputStream(xml), entryName);
         registerIds(document, entryName);
 
         Element root = document.getDocumentElement();
@@ -320,27 +314,6 @@ final class XadesSignatureVerifier {
                     throw new IllegalStateException(String.format("Duplicate ID '%s' in %s", attribute.getValue(), entryName));
                 element.setIdAttributeNode(attribute, true);
             }
-        }
-    }
-
-    private static Document parse(byte[] xml, String entryName) {
-        try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setNamespaceAware(true);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-
-            DocumentBuilder builder = factory.newDocumentBuilder();
-            builder.setErrorHandler(null);
-            return builder.parse(new ByteArrayInputStream(xml));
-        } catch (ParserConfigurationException e) {
-            throw new IllegalStateException("Unable to configure XML parser", e);
-        } catch (SAXException | IOException e) {
-            throw new IllegalStateException(String.format("Unable to read %s as XML: %s", entryName, e.getMessage()), e);
         }
     }
 

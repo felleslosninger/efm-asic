@@ -5,6 +5,17 @@
 
 # Unreleased
 
+* XAdES: containers written while EclipseLink MOXy is the JAXB implementation now have a valid `SignedProperties` digest. Before, 1.2.0 rejected them when reading ("Reference #SignedProperties ... is not valid"), as MOXy declares no default namespace on `QualifyingProperties`, and the digest was computed apart from the signature, without the namespaces `SignedProperties` inherits there (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644))
+  * Containers already written this way cannot be read with 1.2.0 or later, and must be written again
+  * The tests now run with both GlassFish jaxb-runtime and MOXy
+* CAdES `ASiCManifest` and OASIS `manifest.xml` with a `DOCTYPE` are now rejected also with EclipseLink MOXy (jaxb-runtime already rejected them). They are now parsed by this library instead of by the JAXB implementation, as MOXy expanded entities and resolved external entities (XXE), before any signature was verified (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644))
+* Malformed metadata now gives `IllegalStateException` with a clear message, instead of `NullPointerException` or `ClassCastException` (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644)):
+  * CAdES `ASiCManifest` with another root element, without `SigReference`, or with a `DataObjectReference` without (or with empty) `URI`, `DigestMethod` (or its `Algorithm`) or `DigestValue`
+  * OASIS `manifest.xml` with another root element, or a `file-entry` without `full-path`, also in `AsicUtils.combine()`. A `file-entry` without `full-path` is now also rejected by `AsicReader` / `AsicVerifier`, which accepted it before
+  * Two CAdES manifests referring to the same signature
+
+# 1.2.0
+
 * The XML signature in XAdES containers (`META-INF/signatures*.xml`) is now verified when reading with `AsicReader` or `AsicVerifier`. Before, only the file digests were read, so a container with a forged or missing signature was accepted (see [MOVE-5644](https://digdir.atlassian.net/browse/MOVE-5644))
   * Each signature must verify with a certificate in its own `KeyInfo`, and same-document references (e.g. `SignedProperties`) must verify
   * Algorithms are restricted as in the JDK's secure validation mode (no SHA-1 or MD5), but without its limit of 30 files

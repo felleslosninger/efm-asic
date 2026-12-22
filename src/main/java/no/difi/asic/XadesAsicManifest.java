@@ -4,10 +4,10 @@ import no.difi.commons.asic.jaxb.xades.DataObjectFormatType;
 import no.difi.commons.asic.jaxb.xades.SignedDataObjectPropertiesType;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
+import javax.xml.XMLConstants;
 import javax.xml.crypto.MarshalException;
-import javax.xml.crypto.NodeSetData;
-import javax.xml.crypto.URIDereferencer;
 import javax.xml.crypto.dom.DOMStructure;
 import javax.xml.crypto.dsig.SignatureMethod;
 import javax.xml.crypto.dsig.*;
@@ -134,13 +134,22 @@ class XadesAsicManifest extends AbstractAsicManifest {
         // \XAdESSignature\Signature\SignedInfo
         SignedInfo signedInfo = xmlSignatureFactory.newSignedInfo(canonicalizationMethod, signatureMethod, references);
 
+        // Imported into the signature document, so the XMLObject moves this element into the signature instead of copying it,
+        // and the Id registered below is the one of the element in the signature.
+        Document signedDocument = DomUtils.newEmptyXmlDocument();
+        Element qualifyingProperties = (Element) signedDocument.importNode(xadesArtifacts.getDocument().getDocumentElement(), true);
+        Element signedProperties = findSignedProperties(qualifyingProperties, xadesArtifacts.getSignablePropertiesReferenceUri());
+
         // Definer signatur over XAdES-dokument
-        XMLObject xmlObject = xmlSignatureFactory.newXMLObject(singletonList(new DOMStructure(xadesArtifacts.getDocument().getDocumentElement())), null, null, null);
+        XMLObject xmlObject = xmlSignatureFactory.newXMLObject(singletonList(new DOMStructure(qualifyingProperties)), null, null, null);
         XMLSignature xmlSignature = xmlSignatureFactory.newXMLSignature(signedInfo, keyInfo, singletonList(xmlObject), "Signature", null);
 
-        Document signedDocument = DomUtils.newEmptyXmlDocument();
         DOMSignContext signContext = new DOMSignContext(signatureHelper.keyPair.getPrivate(), addXAdESSignaturesElement(signedDocument));
-        signContext.setURIDereferencer(signedPropertiesURIDereferencer(xadesArtifacts));
+        // #SignedProperties is digested where it is in the signature, after the Object is added, in the namespace
+        // context of its ancestors, as verifiers do. Digesting it apart from the signature gave an invalid digest when
+        // inherited namespace declarations differ, e.g. when QualifyingProperties is marshalled by MOXy, which declares
+        // no default namespace, so SignedProperties inherits the default namespace of Signature.
+        signContext.setIdAttributeNS(signedProperties, null, "Id");
 
         try {
             xmlSignature.sign(signContext);
@@ -157,17 +166,19 @@ class XadesAsicManifest extends AbstractAsicManifest {
         return Collections.unmodifiableList(references);
     }
 
-    private URIDereferencer signedPropertiesURIDereferencer(XadesArtifacts xadesArtifacts) {
-        return (uriReference, context) -> {
-            if (xadesArtifacts.getSignablePropertiesReferenceUri().equals(uriReference.getURI())) {
-                return (NodeSetData) DomUtils.allNodesBelow(xadesArtifacts.getSignableProperties())::iterator;
-            }
-            return xmlSignatureFactory.getURIDereferencer().dereference(uriReference, context);
-        };
+    private static Element findSignedProperties(Element qualifyingProperties, String referenceUri) {
+        String id = referenceUri.substring(1);
+        for (Node node = qualifyingProperties.getFirstChild(); node != null; node = node.getNextSibling())
+            if (node instanceof Element element && "SignedProperties".equals(element.getLocalName()) && id.equals(element.getAttribute("Id")))
+                return element;
+        throw new IllegalStateException("Didn't find SignedProperties in QualifyingProperties.");
     }
 
-    private static org.w3c.dom.Element addXAdESSignaturesElement(Document doc) {
-        return (Element) doc.appendChild(doc.createElementNS(ASIC_NAMESPACE, "XAdESSignatures"));
+    private static Element addXAdESSignaturesElement(Document doc) {
+        Element element = doc.createElementNS(ASIC_NAMESPACE, "XAdESSignatures");
+        // Declared in the DOM, as when serialized, so the DOM that is signed has the namespaces that verifiers see.
+        element.setAttributeNS(XMLConstants.XMLNS_ATTRIBUTE_NS_URI, XMLConstants.XMLNS_ATTRIBUTE, ASIC_NAMESPACE);
+        return (Element) doc.appendChild(element);
     }
 
     private KeyInfo keyInfo(final Certificate[] sertifikater) {

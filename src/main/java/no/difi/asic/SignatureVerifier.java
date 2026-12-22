@@ -62,16 +62,11 @@ public class SignatureVerifier {
                 if (matches.isEmpty())
                     throw new IllegalStateException("Signer certificate not found in signature.");
 
-                X509CertificateHolder x509Certificate = matches.iterator().next();
-                logger.info(x509Certificate.getSubject().toString());
-
-                if (!signerInformation.verify(jcaSimpleSignerInfoVerifierBuilder.build(x509Certificate)))
-                    throw new IllegalStateException("Signature does not match signer certificate.");
-
-                checkSignerCertificate(x509Certificate, signerCertificateValidator);
+                X509CertificateHolder accepted = signerCertificate(signerInformation, matches, signerCertificateValidator);
+                logger.info(accepted.getSubject().toString());
 
                 if (signer == null)
-                    signer = x509Certificate;
+                    signer = accepted;
             }
 
             if (signer == null)
@@ -90,14 +85,43 @@ public class SignatureVerifier {
         }
     }
 
-    private static void checkSignerCertificate(X509CertificateHolder x509CertificateHolder,
-                                               SignerCertificateValidator signerCertificateValidator) throws CertificateException {
-        X509Certificate x509Certificate = certificateConverter.getCertificate(x509CertificateHolder);
-        try {
-            signerCertificateValidator.validate(x509Certificate);
-        } catch (CertificateException e) {
+    /**
+     * Several certificates may match the signer identifier, e.g. renewed or cross-signed certificates for the
+     * same key when the signer is identified by subject key identifier. The signer certificate is the first one
+     * that both verifies the signature and is accepted by the validator.
+     */
+    private static X509CertificateHolder signerCertificate(SignerInformation signerInformation,
+                                                           Collection<X509CertificateHolder> candidates,
+                                                           SignerCertificateValidator signerCertificateValidator) throws CertificateException {
+        CertificateException rejection = null;
+
+        for (X509CertificateHolder candidate : candidates) {
+            if (!verifies(signerInformation, candidate))
+                continue;
+
+            X509Certificate x509Certificate = certificateConverter.getCertificate(candidate);
+            try {
+                signerCertificateValidator.validate(x509Certificate);
+                return candidate;
+            } catch (CertificateException e) {
+                rejection = e;
+            }
+        }
+
+        if (rejection != null)
             throw new SignerCertificateNotAcceptedException(
-                    String.format("Signer certificate is not accepted: %s", e.getMessage()), e);
+                    String.format("Signer certificate is not accepted: %s", rejection.getMessage()), rejection);
+
+        throw new IllegalStateException("Signature does not match signer certificate.");
+    }
+
+    private static boolean verifies(SignerInformation signerInformation, X509CertificateHolder certificate) {
+        try {
+            return signerInformation.verify(jcaSimpleSignerInfoVerifierBuilder.build(certificate));
+        } catch (Exception e) {
+            // E.g. a key type not matching the signature algorithm.
+            logger.debug("Signature not verified with {}: {}", certificate.getSubject(), e.getMessage());
+            return false;
         }
     }
 

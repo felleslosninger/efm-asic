@@ -162,9 +162,12 @@ final class XadesSignatureVerifier {
             // KeyInfo may hold several certificates for the same key, e.g. renewed or cross-signed ones, so the
             // first certificate that both verifies the signature and is accepted by the validator is the signer.
             CertificateException rejection = null;
+            boolean unsupportedKey = false;
             for (X509Certificate candidate : candidates) {
-                if (!isAllowedKey(candidate.getPublicKey()))
+                if (!isAllowedKey(candidate.getPublicKey())) {
+                    unsupportedKey = true;
                     continue;
+                }
 
                 DOMValidateContext context = validateContext(KeySelector.singletonKeySelector(candidate.getPublicKey()), signatureElement);
                 XMLSignature signature = xmlSignatureFactory.unmarshalXMLSignature(context);
@@ -193,6 +196,9 @@ final class XadesSignatureVerifier {
 
             if (rejection != null)
                 throw new IllegalStateException(String.format("Signer certificate of signature in %s is not accepted: %s", entryName, rejection.getMessage()), rejection);
+
+            if (unsupportedKey)
+                throw new IllegalStateException(String.format("Signature in %s is not valid, or its key is too small or of an unsupported type", entryName));
 
             throw new IllegalStateException(String.format("Signature in %s is not valid", entryName));
         } catch (MarshalException | XMLSignatureException e) {

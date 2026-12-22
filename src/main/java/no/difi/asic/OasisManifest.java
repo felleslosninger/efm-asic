@@ -8,6 +8,9 @@ import jakarta.xml.bind.Marshaller;
 import jakarta.xml.bind.Unmarshaller;
 import no.difi.commons.asic.jaxb.opendocument.manifest.FileEntry;
 import no.difi.commons.asic.jaxb.opendocument.manifest.Manifest;
+import org.w3c.dom.Document;
+
+import javax.xml.transform.dom.DOMSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -38,13 +41,16 @@ class OasisManifest {
      * @throws IllegalStateException if the manifest is malformed
      */
     public OasisManifest(InputStream inputStream) {
+        // Parsed by the library, not by the JAXB implementation, to reject DOCTYPEs (XXE), also with e.g. MOXy.
+        Document document = DomUtils.parseUntrusted(inputStream, "OASIS OpenDocument Manifest");
+
         Object root;
         try {
             Unmarshaller unmarshaller = jaxbContext.createUnmarshaller();
-            root = unmarshaller.unmarshal(inputStream);
+            root = unmarshaller.unmarshal(new DOMSource(document));
         } catch (JAXBException | RuntimeException e) {
             // Also runtime exceptions, as JAXB implementations may throw them for malformed input.
-            throw new IllegalStateException(String.format("Unable to read XML as OASIS OpenDocument Manifest: %s", e.getMessage()), e);
+            throw new IllegalStateException(String.format("Unable to read OASIS OpenDocument Manifest: %s", AsicUtils.messageOf(e)), e);
         }
 
         if (!(JAXBIntrospector.getValue(root) instanceof Manifest read))

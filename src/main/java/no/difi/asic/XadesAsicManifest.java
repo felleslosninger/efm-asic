@@ -134,7 +134,8 @@ class XadesAsicManifest extends AbstractAsicManifest {
         // \XAdESSignature\Signature\SignedInfo
         SignedInfo signedInfo = xmlSignatureFactory.newSignedInfo(canonicalizationMethod, signatureMethod, references);
 
-        // QualifyingProperties is moved (not copied) into the Object element of the signature, as it belongs to the same document.
+        // Imported into the signature document, so the XMLObject moves this element into the signature instead of copying it,
+        // and the Id registered below is the one of the element in the signature.
         Document signedDocument = DomUtils.newEmptyXmlDocument();
         Element qualifyingProperties = (Element) signedDocument.importNode(xadesArtifacts.getDocument().getDocumentElement(), true);
         Element signedProperties = findSignedProperties(qualifyingProperties, xadesArtifacts.getSignablePropertiesReferenceUri());

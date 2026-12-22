@@ -9,6 +9,9 @@ import no.difi.commons.asic.jaxb.xmldsig.DigestMethodType;
 import org.bouncycastle.util.encoders.Base64;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.w3c.dom.Document;
+
+import javax.xml.transform.dom.DOMSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -134,13 +137,16 @@ class CadesAsicManifest extends AbstractAsicManifest {
     }
 
     private static ASiCManifestType read(String xml) {
+        // Parsed by the library, not by the JAXB implementation, to reject DOCTYPEs (XXE), also with e.g. MOXy.
+        Document document = DomUtils.parseUntrusted(new ByteArrayInputStream(xml.getBytes()), "ASiCManifest");
+
         Object root;
         try {
             Unmarshaller unmarshaller = jaxbContext.createUnmarshaller();
-            root = unmarshaller.unmarshal(new ByteArrayInputStream(xml.getBytes()));
+            root = unmarshaller.unmarshal(new DOMSource(document));
         } catch (JAXBException | RuntimeException e) {
             // Also runtime exceptions, as JAXB implementations may throw them for malformed input.
-            throw new IllegalStateException(String.format("Unable to read content as XML: %s", e.getMessage()), e);
+            throw new IllegalStateException(String.format("Unable to read ASiCManifest: %s", AsicUtils.messageOf(e)), e);
         }
 
         if (JAXBIntrospector.getValue(root) instanceof ASiCManifestType manifest)

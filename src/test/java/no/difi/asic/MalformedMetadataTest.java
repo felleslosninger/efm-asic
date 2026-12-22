@@ -10,6 +10,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.zip.CRC32;
@@ -40,10 +42,20 @@ public class MalformedMetadataTest {
     private byte[] cadesContainer;
     private byte[] xadesContainer;
 
+    /**
+     * DOCTYPE declaring an external entity {@code &e;} for an existing file, which holds valid base64.
+     */
+    private String doctype;
+
     @BeforeClass
     public void setUp() throws IOException {
         cadesContainer = container(SignatureMethod.CAdES);
         xadesContainer = container(SignatureMethod.XAdES);
+
+        Path entityFile = Files.createTempFile("xxe", ".txt");
+        entityFile.toFile().deleteOnExit();
+        Files.writeString(entityFile, "AAAA");
+        doctype = "<!DOCTYPE root [<!ENTITY e SYSTEM \"" + entityFile.toUri() + "\">]>";
     }
 
     @DataProvider
@@ -61,6 +73,7 @@ public class MalformedMetadataTest {
                 {"no Algorithm", manifest(SIG_REFERENCE, dataObjectReference("URI=\"" + DOCUMENT + "\"", "<ds:DigestMethod/>" + DIGEST_VALUE)), "without DigestMethod"},
                 {"no DigestValue", manifest(SIG_REFERENCE, dataObjectReference("URI=\"" + DOCUMENT + "\"", DIGEST_METHOD)), "without DigestValue"},
                 {"empty DigestValue", manifest(SIG_REFERENCE, dataObjectReference("URI=\"" + DOCUMENT + "\"", DIGEST_METHOD + "<ds:DigestValue></ds:DigestValue>")), "without DigestValue"},
+                {"DOCTYPE with external entity", doctype + manifest(SIG_REFERENCE, dataObjectReference("URI=\"" + DOCUMENT + "\"", DIGEST_METHOD + "<ds:DigestValue>&e;</ds:DigestValue>")), "DOCTYPE"},
         };
     }
 
@@ -127,6 +140,7 @@ public class MalformedMetadataTest {
                 {"X509Certificate not base64", signatures.replaceFirst("<X509Certificate>[^<]*</X509Certificate>", "<X509Certificate>!!!</X509Certificate>"), null},
                 {"X509Certificate not a certificate", signatures.replaceFirst("<X509Certificate>[^<]*</X509Certificate>", "<X509Certificate>AAAA</X509Certificate>"), null},
                 {"no SignedInfo", signatures.replaceFirst("(?s)<SignedInfo>.*</SignedInfo>", ""), null},
+                {"DOCTYPE with external entity", doctype + signatures.replaceFirst("<\\?xml[^>]*>", "").replaceFirst("<DigestValue>[^<]*</DigestValue>", "<DigestValue>&e;</DigestValue>"), "DOCTYPE"},
                 {"no Object", signatures.replaceFirst("(?s)<Object>.*</Object>", ""), null},
                 {"reference to unknown ID", signatures.replace("URI=\"#SignedProperties\"", "URI=\"#Unknown\""), null},
                 {"reference to XPointer", signatures.replace("URI=\"#SignedProperties\"", "URI=\"#xpointer(/)\""), null},
@@ -150,6 +164,7 @@ public class MalformedMetadataTest {
                 {"unknown root element", "<manifest:other xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\"/>", "Unable to read"},
                 {"other root element of the schema", "<manifest:file-entry xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:full-path=\"/\" manifest:media-type=\"" + AsicUtils.MIMETYPE_ASICE + "\"/>", "Unexpected root element"},
                 {"file-entry without full-path", "<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\"><manifest:file-entry manifest:media-type=\"text/plain\"/></manifest:manifest>", "without full-path"},
+                {"DOCTYPE with external entity", doctype + "<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\"><manifest:file-entry manifest:full-path=\"&e;\" manifest:media-type=\"text/plain\"/></manifest:manifest>", "DOCTYPE"},
         };
     }
 

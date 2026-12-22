@@ -1,7 +1,9 @@
 package no.difi.asic;
 
 import jakarta.xml.bind.JAXBContext;
+import jakarta.xml.bind.JAXBElement;
 import jakarta.xml.bind.JAXBException;
+import jakarta.xml.bind.JAXBIntrospector;
 import jakarta.xml.bind.Marshaller;
 import jakarta.xml.bind.Unmarshaller;
 import no.difi.commons.asic.jaxb.opendocument.manifest.FileEntry;
@@ -32,13 +34,28 @@ class OasisManifest {
         add("/", mimeType);
     }
 
+    /**
+     * @throws IllegalStateException if the manifest is malformed
+     */
     public OasisManifest(InputStream inputStream) {
+        Object root;
         try {
             Unmarshaller unmarshaller = jaxbContext.createUnmarshaller();
-            manifest = (Manifest) unmarshaller.unmarshal(inputStream);
-        } catch (JAXBException e) {
-            throw new IllegalStateException("Unable to read XML as OASIS OpenDocument Manifest.", e);
+            root = unmarshaller.unmarshal(inputStream);
+        } catch (JAXBException | RuntimeException e) {
+            // Also runtime exceptions, as JAXB implementations may throw them for malformed input.
+            throw new IllegalStateException(String.format("Unable to read XML as OASIS OpenDocument Manifest: %s", e.getMessage()), e);
         }
+
+        if (!(JAXBIntrospector.getValue(root) instanceof Manifest read))
+            throw new IllegalStateException(String.format("Unexpected root element in OASIS OpenDocument Manifest: %s",
+                    root instanceof JAXBElement<?> element ? element.getName() : root == null ? null : root.getClass().getSimpleName()));
+
+        for (FileEntry fileEntry : read.getFileEntry())
+            if (fileEntry.getFullPath() == null)
+                throw new IllegalStateException("File entry without full-path in OASIS OpenDocument Manifest.");
+
+        manifest = read;
     }
 
     public void add(String path, MimeType mimeType) {

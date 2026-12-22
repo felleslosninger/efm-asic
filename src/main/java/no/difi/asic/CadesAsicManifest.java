@@ -93,7 +93,12 @@ class CadesAsicManifest extends AbstractAsicManifest {
         }
     }
 
-    @SuppressWarnings("unchecked")
+    /**
+     * Reads an ASiCManifest and hands the files it declares to the manifest verifier.
+     *
+     * @return name of the signature file signing the manifest
+     * @throws IllegalStateException if the manifest is malformed
+     */
     public static String extractAndVerify(String xml, ManifestVerifier manifestVerifier) {
         // Updating namespaces for compatibility with previous releases and other implementations
 
@@ -101,26 +106,47 @@ class CadesAsicManifest extends AbstractAsicManifest {
         xml = xml.replace("http://uri.etsi.org/2918/v1.2.1#", "http://uri.etsi.org/02918/v1.2.1#");
         xml = xml.replaceAll("http://www.w3.org/2000/09/xmldsig#sha", "http://www.w3.org/2001/04/xmlenc#sha");
 
-        try {
-            // Read XML
-            Unmarshaller unmarshaller = jaxbContext.createUnmarshaller();
-            ASiCManifestType manifest = (ASiCManifestType) ((JAXBElement) unmarshaller.unmarshal(new ByteArrayInputStream(xml.getBytes()))).getValue();
+        ASiCManifestType manifest = read(xml);
 
-            String sigReference = manifest.getSigReference().getURI();
-            if (sigReference == null)
-                sigReference = "META-INF/signature.p7s";
+        if (manifest.getSigReference() == null)
+            throw new IllegalStateException("ASiCManifest without SigReference");
 
-            // Run through recorded objects
-            for (DataObjectReferenceType reference : manifest.getDataObjectReference()) {
-                manifestVerifier.update(reference.getURI(), reference.getMimeType(), reference.getDigestValue(), reference.getDigestMethod().getAlgorithm(), sigReference);
-                if (reference.isRootfile() == Boolean.TRUE)
-                    manifestVerifier.setRootFilename(reference.getURI());
-            }
+        String sigReference = manifest.getSigReference().getURI();
+        if (sigReference == null)
+            sigReference = "META-INF/signature.p7s";
 
-            return sigReference;
-        } catch (JAXBException e) {
-            throw new IllegalStateException("Unable to read content as XML", e);
+        // Run through recorded objects
+        for (DataObjectReferenceType reference : manifest.getDataObjectReference()) {
+            String uri = reference.getURI();
+            if (uri == null || uri.isEmpty())
+                throw new IllegalStateException("DataObjectReference without URI in ASiCManifest");
+            if (reference.getDigestMethod() == null || reference.getDigestMethod().getAlgorithm() == null)
+                throw new IllegalStateException(String.format("DataObjectReference without DigestMethod in ASiCManifest: %s", uri));
+            if (reference.getDigestValue() == null || reference.getDigestValue().length == 0)
+                throw new IllegalStateException(String.format("DataObjectReference without DigestValue in ASiCManifest: %s", uri));
+
+            manifestVerifier.update(uri, reference.getMimeType(), reference.getDigestValue(), reference.getDigestMethod().getAlgorithm(), sigReference);
+            if (Boolean.TRUE.equals(reference.isRootfile()))
+                manifestVerifier.setRootFilename(uri);
         }
+
+        return sigReference;
+    }
+
+    private static ASiCManifestType read(String xml) {
+        Object root;
+        try {
+            Unmarshaller unmarshaller = jaxbContext.createUnmarshaller();
+            root = unmarshaller.unmarshal(new ByteArrayInputStream(xml.getBytes()));
+        } catch (JAXBException | RuntimeException e) {
+            // Also runtime exceptions, as JAXB implementations may throw them for malformed input.
+            throw new IllegalStateException(String.format("Unable to read content as XML: %s", e.getMessage()), e);
+        }
+
+        if (JAXBIntrospector.getValue(root) instanceof ASiCManifestType manifest)
+            return manifest;
+        throw new IllegalStateException(String.format("Unexpected root element in ASiCManifest: %s",
+                root instanceof JAXBElement<?> element ? element.getName() : root == null ? null : root.getClass().getSimpleName()));
     }
 
 }

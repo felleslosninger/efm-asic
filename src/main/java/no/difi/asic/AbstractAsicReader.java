@@ -47,6 +47,11 @@ abstract class AbstractAsicReader implements Closeable {
     private Map<String, Object> signingContent = new HashMap<>();
 
     /**
+     * Names of the CAdES signatures verified so far, each with the manifest referring to it.
+     */
+    private final Set<String> verifiedCadesSignatures = new HashSet<>();
+
+    /**
      * Names of all entries read so far.
      */
     private final Set<String> entryNames = new HashSet<>();
@@ -196,7 +201,16 @@ abstract class AbstractAsicReader implements Closeable {
         }
     }
 
+    /**
+     * Verifies a CAdES signature once both the manifest (String) and the signature (ByteArrayOutputStream) it
+     * refers to have been read, in any order.
+     */
     private void handleCadesSigning(String sigReference, Object o) {
+        // Two signatures of the same name are rejected as duplicate entries, but two manifests may refer to the same signature.
+        if (verifiedCadesSignatures.contains(sigReference)
+                || (signingContent.containsKey(sigReference) && signingContent.get(sigReference) instanceof String == o instanceof String))
+            throw new IllegalStateException(String.format("Signature %s is referred to by more than one manifest", sigReference));
+
         if (!signingContent.containsKey(sigReference))
             signingContent.put(sigReference, o);
         else {
@@ -208,6 +222,7 @@ abstract class AbstractAsicReader implements Closeable {
             manifestVerifier.addCertificate(certificate);
 
             signingContent.remove(sigReference);
+            verifiedCadesSignatures.add(sigReference);
         }
     }
 

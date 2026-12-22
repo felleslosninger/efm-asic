@@ -3,6 +3,7 @@ package no.difi.asic;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -13,6 +14,7 @@ import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.stream.IntStream;
@@ -39,6 +41,17 @@ public class DomUtils {
             return documentBuilderFactory.newDocumentBuilder().newDocument();
         } catch (ParserConfigurationException e) {
             throw new IllegalStateException("Unable to create new Document. ", e);
+        }
+    }
+
+    /**
+     * Parses XML written by this library, e.g. by a JAXB marshaller. Not for XML read from a container.
+     */
+    static Document parse(byte[] xml) {
+        try {
+            return documentBuilderFactory.newDocumentBuilder().parse(new ByteArrayInputStream(xml));
+        } catch (ParserConfigurationException | SAXException | IOException e) {
+            throw new IllegalStateException("Unable to parse XML", e);
         }
     }
 

@@ -14,7 +14,7 @@ import org.w3c.dom.NodeList;
 import javax.xml.datatype.DatatypeConfigurationException;
 import javax.xml.datatype.DatatypeFactory;
 import javax.xml.datatype.XMLGregorianCalendar;
-import javax.xml.transform.dom.DOMResult;
+import java.io.ByteArrayOutputStream;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
 import java.util.GregorianCalendar;
@@ -98,14 +98,19 @@ public class CreateXadesArtifacts {
         }
     }
 
+    /**
+     * Marshals to bytes and parses them, instead of marshalling to a DOM, so the DOM holds every namespace
+     * declaration the serialized document will have, whichever JAXB implementation is used. The signature is
+     * computed from the DOM, but verified from the serialized document.
+     */
     private XadesArtifacts from(QualifyingPropertiesType qualifyingProperties) {
-        DOMResult domResult = new DOMResult();
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         try {
-            jaxbContext.createMarshaller().marshal(new ObjectFactory().createQualifyingProperties(qualifyingProperties), domResult);
+            jaxbContext.createMarshaller().marshal(new ObjectFactory().createQualifyingProperties(qualifyingProperties), outputStream);
         } catch (JAXBException e) {
             throw new IllegalStateException("Could not marshal QualifyingProperties", e);
         }
-        return from((Document) domResult.getNode());
+        return from(DomUtils.parse(outputStream.toByteArray()));
     }
 
     private XadesArtifacts from(Document qualifyingPropertiesDocument) {

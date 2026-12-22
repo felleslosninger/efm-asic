@@ -123,6 +123,14 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Alternative JAXB implementation, used by the moxy test execution -->
+        <dependency>
+            <groupId>org.eclipse.persistence</groupId>
+            <artifactId>org.eclipse.persistence.moxy</artifactId>
+            <version>5.0.2</version>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
@@ -172,7 +180,26 @@
                     <failIfNoTests>true</failIfNoTests>
                     <!-- Seems this will alleviate the problem of out-of-memory -->
                     <useSystemClassLoader>false</useSystemClassLoader>
+                    <!-- Both jaxb-runtime and MOXy are on the test classpath, so the JAXB implementation is selected explicitly -->
+                    <systemPropertyVariables>
+                        <jakarta.xml.bind.JAXBContextFactory>org.glassfish.jaxb.runtime.v2.JAXBContextFactory</jakarta.xml.bind.JAXBContextFactory>
+                    </systemPropertyVariables>
                 </configuration>
+                <executions>
+                    <execution>
+                        <!-- All tests again with EclipseLink MOXy, as used by some applications. JAXBContexts are static, hence a separate JVM -->
+                        <id>moxy</id>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <reportsDirectory>${project.build.directory}/surefire-reports-moxy</reportsDirectory>
+                            <systemPropertyVariables>
+                                <jakarta.xml.bind.JAXBContextFactory>org.eclipse.persistence.jaxb.XMLBindingContextFactory</jakarta.xml.bind.JAXBContextFactory>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <!-- mcs org.codehaus.mojo:jaxb2-maven-plugin -->
